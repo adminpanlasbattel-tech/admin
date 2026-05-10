@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>AS BATTLE ZONE - Admin Panel</title>
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', 'Orbitron', monospace; background: #0a0e27; color: #fff; }
+        
+        /* Login Page */
+        .login-page { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%); padding: 20px; }
+        .login-card { background: rgba(16,20,35,0.95); border: 2px solid #00ffff; border-radius: 20px; padding: 40px; width: 100%; max-width: 400px; box-shadow: 0 0 50px rgba(0,255,255,0.3); }
+        .login-card h2 { text-align: center; margin-bottom: 20px; background: linear-gradient(135deg,#00ffff,#ff00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .admin-badge { text-align: center; margin-bottom: 20px; }
+        .admin-badge span { background: rgba(255,0,0,0.2); border: 1px solid #ff00ff; padding: 5px 15px; border-radius: 20px; font-size: 12px; }
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; color: #00ffff; }
+        .input-group input { width: 100%; padding: 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(0,255,255,0.3); border-radius: 10px; color: white; font-size: 16px; }
+        .btn-login { width: 100%; padding: 14px; background: linear-gradient(135deg,#00ffff,#ff00ff); border: none; border-radius: 10px; color: white; font-weight: bold; cursor: pointer; }
+        .error-msg { background: rgba(255,71,87,0.2); border-left: 3px solid #ff4757; padding: 10px; border-radius: 8px; margin-bottom: 20px; color: #ff4757; display: none; }
+        
+        /* Admin Panel */
+        .admin-container { display: none; }
+        .top-bar { background: rgba(16,20,35,0.95); border-bottom: 1px solid rgba(0,255,255,0.3); padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        .logo h1 { background: linear-gradient(135deg,#00ffff,#ff00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 24px; }
+        .logo p { font-size: 10px; color: rgba(255,255,255,0.5); }
+        .admin-info { display: flex; align-items: center; gap: 20px; }
+        .logout-btn { background: #ff4757; padding: 8px 20px; border: none; border-radius: 8px; color: white; cursor: pointer; }
+        .sidebar { width: 280px; background: rgba(10,14,39,0.95); border-right: 1px solid rgba(0,255,255,0.3); padding: 20px; position: fixed; height: calc(100vh - 70px); overflow-y: auto; }
+        .sidebar-menu { list-style: none; }
+        .sidebar-menu li { padding: 12px 15px; margin: 5px 0; cursor: pointer; border-radius: 10px; transition: 0.3s; }
+        .sidebar-menu li:hover { background: rgba(0,255,255,0.1); }
+        .sidebar-menu li.active { background: linear-gradient(135deg,#00ffff,#ff00ff); }
+        .main-content { margin-left: 280px; padding: 20px; min-height: calc(100vh - 70px); }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card { background: rgba(16,20,35,0.9); border: 1px solid rgba(0,255,255,0.3); border-radius: 15px; padding: 20px; text-align: center; }
+        .stat-card h3 { color: #00ffff; font-size: 14px; margin-bottom: 10px; }
+        .stat-value { font-size: 32px; font-weight: bold; background: linear-gradient(135deg,#00ffff,#ff00ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .form-card { background: rgba(16,20,35,0.9); border: 1px solid rgba(0,255,255,0.3); border-radius: 15px; padding: 20px; margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 8px; color: #00ffff; }
+        .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 12px; background: rgba(255,255,255,0.1); border: 1px solid rgba(0,255,255,0.3); border-radius: 8px; color: white; font-size: 14px; }
+        .data-table { overflow-x: auto; background: rgba(16,20,35,0.9); border-radius: 15px; padding: 15px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        th { color: #00ffff; }
+        .status-pending { color: #ffa500; }
+        .status-approved { color: #00ff00; }
+        
+        .btn-primary { background: linear-gradient(135deg,#00ffff,#ff00ff); padding: 8px 16px; border: none; border-radius: 6px; color: white; cursor: pointer; }
+        .btn-danger { background: #ff4757; padding: 6px 12px; border: none; border-radius: 5px; color: white; cursor: pointer; }
+        .btn-success { background: #00ff00; color: #000; padding: 6px 12px; border: none; border-radius: 5px; cursor: pointer; }
+        .btn-warning { background: #ffa500; color: #000; padding: 6px 12px; border: none; border-radius: 5px; cursor: pointer; }
+        
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: #1a1f3a; border: 2px solid #00ffff; border-radius: 15px; padding: 30px; max-width: 500px; width: 90%; }
+        .notification { position: fixed; top: 80px; right: 20px; background: rgba(0,0,0,0.9); border-left: 4px solid #00ffff; padding: 12px 20px; border-radius: 8px; z-index: 2000; animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .section-title { margin-bottom: 20px; font-size: 24px; }
+        .badge { background: rgba(0,0,0,0.5); padding: 2px 8px; border-radius: 10px; font-size: 11px; }
+        
+        @media (max-width: 768px) { .sidebar { width: 100%; position: relative; height: auto; } .main-content { margin-left: 0; } }
+    </style>
+</head>
+<body>
+    <!-- Login Page -->
+    <div id="loginPage" class="login-page">
+        <div class="login-card">
+            <h2>👑 AS BATTLE ZONE</h2>
+            <div class="admin-badge"><span>🔒 COMPLETE ADMIN CONTROL</span></div>
+            <div id="errorMsg" class="error-msg"></div>
+            <div class="input-group"><label>📧 Admin Email</label><input type="email" id="adminEmail" placeholder="sulemanking3636@gmail.com"></div>
+            <div class="input-group"><label>🔑 Password</label><input type="password" id="adminPassword" placeholder="********"></div>
+            <button class="btn-login" onclick="adminLogin()">👑 LOGIN AS ADMIN</button>
+        </div>
+    </div>
+    
+    <!-- Admin Panel -->
+    <div id="adminContainer" class="admin-container">
+        <div class="top-bar">
+            <div class="logo"><h1>⚔️ AS BATTLE ZONE</h1><p>Complete Admin Control Panel</p></div>
+            <div class="admin-info"><span id="adminName">Admin</span><button class="logout-btn" onclick="adminLogout()">🚪 Logout</button></div>
+        </div>
+        <div style="display: flex;">
+            <div class="sidebar">
+                <ul class="sidebar-menu">
+                    <li class="active" onclick="loadSection('dashboard')">📊 Dashboard</li>
+                    <li onclick="loadSection('users')">👥 Users</li>
+                    <li onclick="loadSection('joinedTournaments')">🎮 Joined Tournaments</li>
+                    <li onclick="loadSection('deposits')">💰 Deposit Requests</li>
+                    <li onclick="loadSection('withdrawals')">💸 Withdrawal Requests</li>
+                    <li onclick="loadSection('tournaments')">🎮 Tournaments</li>
+                    <li onclick="loadSection('payments')">💳 Payment Methods</li>
+                    <li onclick="loadSection('notifications')">📢 Notifications</li>
+                    <li onclick="loadSection('settings')">⚙️ Settings</li>
+                </ul>
+            </div>
+            <div class="main-content"><div id="adminContent"></div></div>
+        </div>
+    </div>
+    
+    <!-- User Edit Modal -->
+    <div id="userModal" class="modal">
+        <div class="modal-content">
+            <h3>✏️ Edit User</h3>
+            <div class="form-group"><label>Full Name</label><input type="text" id="editUserName"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="editUserEmail" readonly style="background:#333;"></div>
+            <div class="form-group"><label>Phone</label><input type="text" id="editUserPhone"></div>
+            <div class="form-group"><label>FreeFire ID</label><input type="text" id="editUserFfId"></div>
+            <div class="form-group"><label>FreeFire UID</label><input type="text" id="editUserFfUid"></div>
+            <div class="form-group"><label>Password</label><input type="text" id="editUserPassword"></div>
+            <div class="form-group"><label>Balance (Coins)</label><input type="number" id="editUserBalance"></div>
+            <div class="form-group"><label>Total Wins</label><input type="number" id="editUserWins"></div>
+            <div class="form-group"><label>Total Matches</label><input type="number" id="editUserMatches"></div>
+            <div class="form-group"><label>Role</label><select id="editUserRole"><option value="user">User</option><option value="admin">Admin</option></select></div>
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <button class="btn-success" onclick="addCoinsToUser()">➕ Add Coins</button>
+                <button class="btn-danger" onclick="removeCoinsFromUser()">➖ Remove Coins</button>
+            </div>
+            <button class="btn-primary" onclick="updateUser()">Update User</button>
+            <button onclick="closeModal('userModal')" style="margin-top:10px; width:100%; padding:10px; background:#333; border:none; color:white; border-radius:8px;">Cancel</button>
+        </div>
+    </div>
+    
+    <!-- Tournament Edit Modal -->
+    <div id="tournamentModal" class="modal">
+        <div class="modal-content">
+            <h3>✏️ Edit Tournament</h3>
+            <div class="form-group"><label>Tournament Name</label><input type="text" id="editTournamentName"></div>
+            <div class="form-group"><label>Entry Fee (Coins)</label><input type="number" id="editEntryFee"></div>
+            <div class="form-group"><label>Prize Pool (Coins)</label><input type="number" id="editPrizePool"></div>
+            <div class="form-group"><label>Room ID</label><input type="text" id="editRoomId" placeholder="e.g., 123456789"></div>
+            <div class="form-group"><label>Room Code</label><input type="text" id="editRoomCode" placeholder="e.g., BATTLE123"></div>
+            <div class="form-group"><label>Description</label><textarea id="editTournamentDesc" rows="3"></textarea></div>
+            <div class="form-group"><label>Status</label><select id="editTournamentStatus"><option value="active">Active</option><option value="completed">Completed</option></select></div>
+            <button class="btn-primary" onclick="updateTournament()">Update</button>
+            <button onclick="closeModal('tournamentModal')" style="margin-top:10px; width:100%; padding:10px; background:#333; border:none; color:white; border-radius:8px;">Cancel</button>
+        </div>
+    </div>
+    
+    <div id="paymentModal" class="modal">
+        <div class="modal-content">
+            <h3>💳 Add Payment Method</h3>
+            <div class="form-group"><label>Method Name</label><input type="text" id="paymentName"></div>
+            <div class="form-group"><label>UPI ID / Account</label><input type="text" id="paymentUpi"></div>
+            <div class="form-group"><label>Holder Name</label><input type="text" id="paymentHolder"></div>
+            <div class="form-group"><label>Min Deposit (₹)</label><input type="number" id="paymentMin" value="100"></div>
+            <div class="form-group"><label>Status</label><select id="paymentStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+            <button class="btn-primary" onclick="savePaymentMethod()">Save</button>
+            <button onclick="closeModal('paymentModal')" style="margin-top:10px; width:100%; padding:10px; background:#333; border:none; color:white; border-radius:8px;">Cancel</button>
+        </div>
+    </div>
+    
+    <script>
+        // ==================== HARDCODED ADMIN CREDENTIALS ====================
+        const ADMIN_EMAIL = "sulemanking3636@gmail.com";
+        const ADMIN_PASSWORD = "suleman786786";
+        // ====================================================================
+        
+        // ==================== FIREBASE CONFIG (REPLACE WITH YOURS) ====================
+        const firebaseConfig = {
+  apiKey: "AIzaSyATMabPIoqrAHD0D73RNjtqY6vN2TCGSsI",
+  authDomain: "tornament-app-667eb.firebaseapp.com",
+  databaseURL: "https://tornament-app-667eb-default-rtdb.firebaseio.com",
+  projectId: "tornament-app-667eb",
+  storageBucket: "tornament-app-667eb.firebasestorage.app",
+  messagingSenderId: "463587606043",
+  appId: "1:463587606043:web:b14026ee2872c6fb6b42be",
+  measurementId: "G-DD8MDHQJJ1"
+};
+        // ========================================================================
+        
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const storage = firebase.storage();
+        
+        let currentAdmin = null;
+        let currentEditUserId = null;
+        let currentEditTournamentId = null;
+        
+        function showNotification(msg, isError = false) {
+            const notif = document.createElement('div');
+            notif.className = 'notification';
+            notif.innerHTML = msg;
+            notif.style.borderLeftColor = isError ? '#ff4757' : '#00ffff';
+            document.body.appendChild(notif);
+            setTimeout(() => notif.remove(), 3000);
+        }
+        
+        async function adminLogin() {
+            const email = document.getElementById('adminEmail').value;
+            const password = document.getElementById('adminPassword').value;
+            const errorDiv = document.getElementById('errorMsg');
+            
+            if(!email || !password) {
+                errorDiv.innerHTML = '❌ Please enter email and password!';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            // Check hardcoded credentials first
+            if(email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+                try {
+                    // Try to sign in with Firebase
+                    const userCred = await auth.signInWithEmailAndPassword(email, password);
+                    const userDoc = await db.collection('users').doc(userCred.user.uid).get();
+                    
+                    if(userDoc.exists && userDoc.data().role === 'admin') {
+                        currentAdmin = userCred.user;
+                        document.getElementById('loginPage').style.display = 'none';
+                        document.getElementById('adminContainer').style.display = 'block';
+                        document.getElementById('adminName').innerHTML = userDoc.data().name || 'Admin';
+                        loadSection('dashboard');
+                        showNotification('✅ Welcome Admin!');
+                    } else {
+                        // If user exists but not admin, update role
+                        await db.collection('users').doc(userCred.user.uid).update({ role: 'admin' });
+                        currentAdmin = userCred.user;
+                        document.getElementById('loginPage').style.display = 'none';
+                        document.getElementById('adminContainer').style.display = 'block';
+                        document.getElementById('adminName').innerHTML = userDoc.data().name || 'Admin';
+                        loadSection('dashboard');
+                        showNotification('✅ Welcome Admin!');
+                    }
+                } catch(error) {
+                    // If user doesn't exist, create new admin user
+                    if(error.code === 'auth/user-not-found') {
+                        try {
+                            const userCred = await auth.createUserWithEmailAndPassword(email, password);
+                            await db.collection('users').doc(userCred.user.uid).set({
+                                name: "SULEMAN KING",
+                                email: email,
+                                phone: "",
+                                ffId: "",
+                                ffUid: "",
+                                balance: 0,
+                                wins: 0,
+                                matches: 0,
+                                totalDeposited: 0,
+                                totalWithdrawn: 0,
+                                role: 'admin',
+                                createdAt: new Date().toISOString()
+                            });
+                            currentAdmin = userCred.user;
+                            document.getElementById('loginPage').style.display = 'none';
+                            document.getElementById('adminContainer').style.display = 'block';
+                            document.getElementById('adminName').innerHTML = "SULEMAN KING";
+                            loadSection('dashboard');
+                            showNotification('✅ Welcome Admin! Admin account created.');
+                        } catch(createError) {
+                            errorDiv.innerHTML = '❌ ' + createError.message;
+                            errorDiv.style.display = 'block';
+                        }
+                    } else {
+                        errorDiv.innerHTML = '❌ ' + error.message;
+                        errorDiv.style.display = 'block';
+                    }
+                }
+            } else {
+                errorDiv.innerHTML = '❌ Invalid Admin Email or Password!';
+                errorDiv.style.display = 'block';
+            }
+        }
+        
+        async function adminLogout() {
+            await auth.signOut();
+            currentAdmin = null;
+            document.getElementById('loginPage').style.display = 'flex';
+            document.getElementById('adminContainer').style.display = 'none';
+            showNotification('Logged out successfully');
+        }
+        
+        async function loadSection(section) {
+            document.querySelectorAll('.sidebar-menu li').forEach(li => li.classList.remove('active'));
+            if(event.target) event.target.classList.add('active');
+            
+            if(section === 'dashboard') await loadDashboard();
+            if(section === 'users') await loadUsers();
+            if(section === 'joinedTournaments') await loadJoinedTournaments();
+            if(section === 'deposits') await loadDeposits();
+            if(section === 'withdrawals') await loadWithdrawals();
+            if(section === 'tournaments') await loadTournaments();
+            if(section === 'payments') await loadPayments();
+            if(section === 'notifications') await loadNotifications();
+            if(section === 'settings') await loadSettings();
+        }
+        
+        async function loadDashboard() {
+            const usersSnap = await db.collection('users').get();
+            const depositsSnap = await db.collection('deposits').where('status', '==', 'pending').get();
+            const withdrawalsSnap = await db.collection('withdrawals').where('status', '==', 'pending').get();
+            const tournamentsSnap = await db.collection('tournaments').where('status', '==', 'active').get();
+            let totalVolume = 0;
+            const approvedDeposits = await db.collection('deposits').where('status', '==', 'approved').get();
+            approvedDeposits.forEach(d => totalVolume += d.data().amount);
+            
+            document.getElementById('adminContent').innerHTML = `
+                <h1 class="section-title">📊 Dashboard</h1>
+                <div class="stats-grid">
+                    <div class="stat-card"><h3>Total Users</h3><div class="stat-value">${usersSnap.size}</div></div>
+                    <div class="stat-card"><h3>Pending Deposits</h3><div class="stat-value">${depositsSnap.size}</div></div>
+                    <div class="stat-card"><h3>Pending Withdrawals</h3><div class="stat-value">${withdrawalsSnap.size}</div></div>
+                    <div class="stat-card"><h3>Active Tournaments</h3><div class="stat-value">${tournamentsSnap.size}</div></div>
+                    <div class="stat-card"><h3>Total Volume</h3><div class="stat-value">₹${totalVolume.toLocaleString()}</div></div>
+                </div>
+            `;
+        }
+        
+        async function loadUsers() {
+            const usersSnap = await db.collection('users').get();
+            let html = `
+                <h1 class="section-title">👥 User Management</h1>
+                <div class="form-card">
+                    <h3>➕ Add New User</h3>
+                    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px,1fr));">
+                        <input type="text" id="newUserName" placeholder="Full Name" style="padding:10px; background:rgba(255,255,255,0.1); border:1px solid #00ffff; border-radius:8px; color:white;">
+                        <input type="email" id="newUserEmail" placeholder="Email" style="padding:10px; background:rgba(255,255,255,0.1); border:1px solid #00ffff; border-radius:8px; color:white;">
+                        <input type="text" id="newUserPhone" placeholder="Phone" style="padding:10px; background:rgba(255,255,255,0.1); border:1px solid #00ffff; border-radius:8px; color:white;">
+                        <input type="text" id="newUserPassword" placeholder="Password" style="padding:10px; background:rgba(255,255,255,0.1); border:1px solid #00ffff; border-radius:8px; color:white;">
+                    </div>
+                    <button class="btn-primary" onclick="addUser()">➕ Add User</button>
+                </div>
+                <div class="data-table">
+                    <td>
+                        <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>FF ID</th><th>Balance</th><th>Wins</th><th>Role</th><th>Actions</th></tr></thead>
+                        <tbody>
+            `;
+            
+            usersSnap.forEach(doc => {
+                const u = doc.data();
+                html += `<tr>
+                    <td><strong>${u.name}</strong></td>
+                    <td>${u.email}</td>
+                    <td>${u.phone || 'N/A'}</td>
+                    <td><span class="badge">🎮 ${u.ffId || 'Not set'}</span></td>
+                    <td>${u.balance || 0} coins</td>
+                    <td>${u.wins || 0}</td>
+                    <td><span style="background:${u.role === 'admin' ? '#ff00ff' : '#00ffff'}; padding:2px 8px; border-radius:10px;">${u.role || 'user'}</span></td>
+                    <td>
+                        <button class="btn-warning" onclick='editUser("${doc.id}", ${JSON.stringify(u).replace(/"/g, '&quot;')})'>✏️ Edit</button>
+                        <button class="btn-success" onclick="addCoinsPrompt('${doc.id}', ${u.balance || 0})">💰 +Coins</button>
+                        <button class="btn-danger" onclick="removeCoinsPrompt('${doc.id}', ${u.balance || 0})">➖ -Coins</button>
+                        <button class="btn-danger" onclick="deleteUser('${doc.id}')">🗑️ Delete</button>
+                    </td>
+                </tr>`;
+            });
+            
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        async function addUser() {
+            const name = document.getElementById('newUserName').value;
+            const email = document.getElementById('newUserEmail').value;
+            const phone = document.getElementById('newUserPhone').value;
+            const password = document.getElementById('newUserPassword').value;
+            
+            if(!name || !email || !password) {
+                showNotification('Please fill Name, Email and Password!', true);
+                return;
+            }
+            
+            try {
+                const userCred = await auth.createUserWithEmailAndPassword(email, password);
+                await db.collection('users').doc(userCred.user.uid).set({
+                    name, email, phone: phone || '', ffId: '', ffUid: '',
+                    balance: 0, wins: 0, matches: 0, totalDeposited: 0, totalWithdrawn: 0,
+                    role: 'user', createdAt: new Date().toISOString()
+                });
+                showNotification('✅ User added successfully!');
+                loadUsers();
+            } catch(error) {
+                showNotification(error.message, true);
+            }
+        }
+        
+        function editUser(id, user) {
+            currentEditUserId = id;
+            document.getElementById('editUserName').value = user.name;
+            document.getElementById('editUserEmail').value = user.email;
+            document.getElementById('editUserPhone').value = user.phone || '';
+            document.getElementById('editUserFfId').value = user.ffId || '';
+            document.getElementById('editUserFfUid').value = user.ffUid || '';
+            document.getElementById('editUserPassword').value = '';
+            document.getElementById('editUserBalance').value = user.balance || 0;
+            document.getElementById('editUserWins').value = user.wins || 0;
+            document.getElementById('editUserMatches').value = user.matches || 0;
+            document.getElementById('editUserRole').value = user.role || 'user';
+            document.getElementById('userModal').style.display = 'flex';
+        }
+        
+        function addCoinsToUser() {
+            let bal = parseInt(document.getElementById('editUserBalance').value) || 0;
+            let amt = prompt('Add coins:', '100');
+            if(amt) { bal += parseInt(amt); document.getElementById('editUserBalance').value = bal; showNotification(`Added ${amt} coins`); }
+        }
+        
+        function removeCoinsFromUser() {
+            let bal = parseInt(document.getElementById('editUserBalance').value) || 0;
+            let amt = prompt('Remove coins:', '100');
+            if(amt && bal >= parseInt(amt)) { bal -= parseInt(amt); document.getElementById('editUserBalance').value = bal; showNotification(`Removed ${amt} coins`); }
+            else if(amt) showNotification('Insufficient!', true);
+        }
+        
+        async function updateUser() {
+            const updates = {
+                name: document.getElementById('editUserName').value,
+                phone: document.getElementById('editUserPhone').value,
+                ffId: document.getElementById('editUserFfId').value,
+                ffUid: document.getElementById('editUserFfUid').value,
+                balance: parseInt(document.getElementById('editUserBalance').value) || 0,
+                wins: parseInt(document.getElementById('editUserWins').value) || 0,
+                matches: parseInt(document.getElementById('editUserMatches').value) || 0,
+                role: document.getElementById('editUserRole').value
+            };
+            await db.collection('users').doc(currentEditUserId).update(updates);
+            showNotification('✅ User updated!');
+            closeModal('userModal');
+            loadUsers();
+        }
+        
+        async function addCoinsPrompt(userId, currentBalance) {
+            let amt = prompt('Add coins:', '100');
+            if(amt) {
+                await db.collection('users').doc(userId).update({ balance: currentBalance + parseInt(amt) });
+                showNotification(`Added ${amt} coins!`);
+                loadUsers();
+            }
+        }
+        
+        async function removeCoinsPrompt(userId, currentBalance) {
+            let amt = prompt('Remove coins:', '100');
+            if(amt && currentBalance >= parseInt(amt)) {
+                await db.collection('users').doc(userId).update({ balance: currentBalance - parseInt(amt) });
+                showNotification(`Removed ${amt} coins!`);
+                loadUsers();
+            } else if(amt) { showNotification('Insufficient balance!', true); }
+        }
+        
+        async function deleteUser(userId) {
+            if(confirm('Delete this user permanently?')) {
+                try {
+                    await db.collection('users').doc(userId).delete();
+                    showNotification('User deleted!');
+                    loadUsers();
+                } catch(error) {
+                    showNotification(error.message, true);
+                }
+            }
+        }
+        
+        async function loadJoinedTournaments() {
+            const joinedSnap = await db.collection('joinedTournaments').get();
+            let html = `<h1 class="section-title">🎮 Joined Tournaments</h1><div class="data-table"><table><thead><tr><th>User</th><th>Tournament</th><th>FF ID</th><th>FF UID</th><th>Phone</th><th>Status</th><th>Actions</th></tr></thead><tbody>`;
+            
+            for(const doc of joinedSnap.docs) {
+                const j = doc.data();
+                html += `</tr>
+                    <td><strong>${j.userName}</strong></td>
+                    <td>${j.tournamentName}</td>
+                    <td>🎮 ${j.ffId}</td>
+                    <td>🔢 ${j.ffUid}</td>
+                    <td>📱 ${j.phone}</td>
+                    <td class="${j.status === 'completed' ? 'status-approved' : 'status-pending'}">${j.status || 'Active'}</td>
+                    <td>
+                        <button class="btn-success" onclick="markWinner('${doc.id}', '${j.userId}', ${j.prizePool})">🏆 Mark Winner</button>
+                        <button class="btn-danger" onclick="removeJoined('${doc.id}')">🗑️ Remove</button>
+                    </td>
+                </tr>`;
+            }
+            
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        async function markWinner(joinedId, userId, prizePool) {
+            const userRef = db.collection('users').doc(userId);
+            const user = await userRef.get();
+            await userRef.update({
+                wins: (user.data().wins || 0) + 1,
+                balance: (user.data().balance || 0) + prizePool
+            });
+            await db.collection('joinedTournaments').doc(joinedId).update({ status: 'completed' });
+            showNotification('Winner marked! Prize coins added!');
+            loadJoinedTournaments();
+        }
+        
+        async function removeJoined(joinedId) {
+            if(confirm('Remove this entry?')) {
+                await db.collection('joinedTournaments').doc(joinedId).delete();
+                showNotification('Entry removed!');
+                loadJoinedTournaments();
+            }
+        }
+        
+        async function loadDeposits() {
+            const depositsSnap = await db.collection('deposits').orderBy('createdAt', 'desc').get();
+            let html = `<h1 class="section-title">💰 Deposit Requests</h1><div class="data-table"><tr><thead><tr><th>User</th><th>Amount</th><th>Coins</th><th>Method</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>`;
+            
+            depositsSnap.forEach(doc => {
+                const d = doc.data();
+                html += `<tr>
+                    <td><strong>${d.userName}</strong></td>
+                    <td>₹${d.amount}</td>
+                    <td>${d.coins.toFixed(2)}</td>
+                    <td>${d.method}</td>
+                    <td>${new Date(d.createdAt).toLocaleString()}</td>
+                    <td class="${d.status === 'pending' ? 'status-pending' : 'status-approved'}">${d.status}</td>
+                    <td>
+                        ${d.status === 'pending' ? `<button class="btn-success" onclick="approveDeposit('${doc.id}', ${d.coins}, '${d.userId}')">Approve</button>
+                        <button class="btn-danger" onclick="rejectDeposit('${doc.id}')">Reject</button>` : ''}
+                    </td>
+                </tr>`;
+            });
+            
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        async function approveDeposit(depositId, coins, userId) {
+            await db.collection('deposits').doc(depositId).update({ status: 'approved' });
+            const userRef = db.collection('users').doc(userId);
+            const user = await userRef.get();
+            await userRef.update({ balance: (user.data().balance || 0) + coins });
+            showNotification('Deposit approved!');
+            loadDeposits();
+        }
+        
+        async function rejectDeposit(depositId) {
+            await db.collection('deposits').doc(depositId).update({ status: 'rejected' });
+            showNotification('Deposit rejected!');
+            loadDeposits();
+        }
+        
+        async function loadWithdrawals() {
+            const withdrawalsSnap = await db.collection('withdrawals').orderBy('createdAt', 'desc').get();
+            let html = `<h1 class="section-title">💸 Withdrawal Requests</h1><div class="data-table"><table><thead><tr><th>User</th><th>Coins</th><th>Amount</th><th>Account</th><th>Date</th><th>Status</th><th>Actions</th><tr></thead><tbody>`;
+            
+            withdrawalsSnap.forEach(doc => {
+                const w = doc.data();
+                html += `<tr>
+                    <td><strong>${w.userName}</strong></td>
+                    <td>${w.coins}</td>
+                    <td>₹${w.amount}</td>
+                    <td>${w.accountNumber || w.upiId || 'N/A'}</td>
+                    <td>${new Date(w.createdAt).toLocaleString()}</td>
+                    <td class="${w.status === 'pending' ? 'status-pending' : 'status-approved'}">${w.status}</td>
+                    <td>
+                        ${w.status === 'pending' ? `<button class="btn-success" onclick="approveWithdrawal('${doc.id}', ${w.coins}, '${w.userId}')">Approve</button>
+                        <button class="btn-danger" onclick="rejectWithdrawal('${doc.id}')">Reject</button>` : ''}
+                    </td>
+                </tr>`;
+            });
+            
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        async function approveWithdrawal(withdrawalId, coins, userId) {
+            const userRef = db.collection('users').doc(userId);
+            const user = await userRef.get();
+            if((user.data().balance || 0) >= coins) {
+                await userRef.update({ balance: (user.data().balance || 0) - coins });
+                await db.collection('withdrawals').doc(withdrawalId).update({ status: 'approved' });
+                showNotification('Withdrawal approved!');
+            } else {
+                showNotification('Insufficient balance!', true);
+            }
+            loadWithdrawals();
+        }
+        
+        async function rejectWithdrawal(withdrawalId) {
+            await db.collection('withdrawals').doc(withdrawalId).update({ status: 'rejected' });
+            showNotification('Withdrawal rejected!');
+            loadWithdrawals();
+        }
+        
+        async function loadTournaments() {
+            const tournamentsSnap = await db.collection('tournaments').get();
+            let html = `
+                <h1 class="section-title">🎮 Tournament Management</h1>
+                <div class="form-card">
+                    <h3>➕ Create New Tournament</h3>
+                    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(250px,1fr));">
+                        <input type="text" id="newTournamentName" placeholder="Tournament Name" style="padding:10px;">
+                        <input type="number" id="newEntryFee" placeholder="Entry Fee (Coins)" style="padding:10px;">
+                        <input type="number" id="newPrizePool" placeholder="Prize Pool (Coins)" style="padding:10px;">
+                    </div>
+                    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(250px,1fr));">
+                        <input type="text" id="newRoomId" placeholder="Room ID" style="padding:10px;">
+                        <input type="text" id="newRoomCode" placeholder="Room Code" style="padding:10px;">
+                    </div>
+                    <textarea id="newTournamentDesc" placeholder="Description" rows="2" style="width:100%; padding:10px;"></textarea>
+                    <button class="btn-primary" onclick="createTournament()" style="margin-top:10px;">Create Tournament</button>
+                </div>
+                <div class="data-table">
+                    </table>
+                        <thead><tr><th>Name</th><th>Entry</th><th>Prize</th><th>Room ID</th><th>Room Code</th><th>Status</th><th>Actions</th></tr></thead>
+                        <tbody>
+            `;
+            
+            tournamentsSnap.forEach(doc => {
+                const t = doc.data();
+                html += `<tr>
+                    <td><strong>${t.name}</strong></td>
+                    <td>${t.entryFee} coins</td>
+                    <td>${t.prizePool} coins</td>
+                    <td><span class="badge">🏠 ${t.roomId || 'Not set'}</span></td>
+                    <td><span class="badge">🔑 ${t.roomCode || 'Not set'}</span></td>
+                    <td class="${t.status === 'active' ? 'status-approved' : 'status-pending'}">${t.status}</td>
+                    <td>
+                        <button class="btn-warning" onclick='editTournament("${doc.id}", ${JSON.stringify(t).replace(/"/g, '&quot;')})'>✏️ Edit</button>
+                        <button class="btn-danger" onclick="deleteTournament('${doc.id}')">🗑️ Delete</button>
+                    </td>
+                </tr>`;
+            });
+            
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        async function createTournament() {
+            const name = document.getElementById('newTournamentName').value;
+            const entryFee = parseInt(document.getElementById('newEntryFee').value);
+            const prizePool = parseInt(document.getElementById('newPrizePool').value);
+            const roomId = document.getElementById('newRoomId').value;
+            const roomCode = document.getElementById('newRoomCode').value;
+            const desc = document.getElementById('newTournamentDesc').value;
+            
+            if(!name || !entryFee || !prizePool || !roomId || !roomCode) {
+                showNotification('Please fill all fields including Room ID and Room Code!', true);
+                return;
+            }
+            
+            await db.collection('tournaments').add({
+                name, entryFee, prizePool, roomId, roomCode,
+                description: desc || '', status: 'active',
+                createdAt: new Date().toISOString()
+            });
+            showNotification('✅ Tournament created with Room ID and Code!');
+            loadTournaments();
+        }
+        
+        function editTournament(id, tournament) {
+            currentEditTournamentId = id;
+            document.getElementById('editTournamentName').value = tournament.name;
+            document.getElementById('editEntryFee').value = tournament.entryFee;
+            document.getElementById('editPrizePool').value = tournament.prizePool;
+            document.getElementById('editRoomId').value = tournament.roomId || '';
+            document.getElementById('editRoomCode').value = tournament.roomCode || '';
+            document.getElementById('editTournamentDesc').value = tournament.description || '';
+            document.getElementById('editTournamentStatus').value = tournament.status;
+            document.getElementById('tournamentModal').style.display = 'flex';
+        }
+        
+        async function updateTournament() {
+            await db.collection('tournaments').doc(currentEditTournamentId).update({
+                name: document.getElementById('editTournamentName').value,
+                entryFee: parseInt(document.getElementById('editEntryFee').value),
+                prizePool: parseInt(document.getElementById('editPrizePool').value),
+                roomId: document.getElementById('editRoomId').value,
+                roomCode: document.getElementById('editRoomCode').value,
+                description: document.getElementById('editTournamentDesc').value,
+                status: document.getElementById('editTournamentStatus').value
+            });
+            showNotification('✅ Tournament updated!');
+            closeModal('tournamentModal');
+            loadTournaments();
+        }
+        
+        async function deleteTournament(id) {
+            if(confirm('Delete this tournament?')) {
+                await db.collection('tournaments').doc(id).delete();
+                showNotification('Tournament deleted!');
+                loadTournaments();
+            }
+        }
+        
+        async function loadPayments() {
+            const paymentsSnap = await db.collection('paymentMethods').get();
+            let html = `<h1 class="section-title">💳 Payment Methods</h1>
+                <button class="btn-primary" onclick="openPaymentModal()" style="margin-bottom:20px;">+ Add Method</button>
+                <div class="data-table"><tr><thead><tr><th>Name</th><th>UPI</th><th>Min Deposit</th><th>Status</th><th>Actions</th></tr></thead><tbody>`;
+            
+            paymentsSnap.forEach(doc => {
+                const m = doc.data();
+                html += `<tr>
+                    <td><strong>${m.name}</strong></td>
+                    <td>${m.upiId || 'N/A'}</td>
+                    <td>₹${m.minDeposit}</td>
+                    <td class="${m.active ? 'status-approved' : 'status-pending'}">${m.active ? 'Active' : 'Inactive'}</td>
+                    <td>
+                        <button class="btn-danger" onclick="deletePaymentMethod('${doc.id}')">Delete</button>
+                        <button class="btn-success" onclick="togglePaymentMethod('${doc.id}', ${!m.active})">${m.active ? 'Disable' : 'Enable'}</button>
+                    </td>
+                </tr>`;
+            });
+            
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        function openPaymentModal() {
+            document.getElementById('paymentName').value = '';
+            document.getElementById('paymentUpi').value = '';
+            document.getElementById('paymentHolder').value = '';
+            document.getElementById('paymentMin').value = '100';
+            document.getElementById('paymentStatus').value = 'active';
+            document.getElementById('paymentModal').style.display = 'flex';
+        }
+        
+        async function savePaymentMethod() {
+            const name = document.getElementById('paymentName').value;
+            if(!name) { showNotification('Enter name!', true); return; }
+            await db.collection('paymentMethods').add({
+                name, upiId: document.getElementById('paymentUpi').value,
+                holderName: document.getElementById('paymentHolder').value,
+                minDeposit: parseInt(document.getElementById('paymentMin').value),
+                active: document.getElementById('paymentStatus').value === 'active',
+                createdAt: new Date().toISOString()
+            });
+            showNotification('✅ Payment method added!');
+            closeModal('paymentModal');
+            loadPayments();
+        }
+        
+        async function deletePaymentMethod(id) {
+            if(confirm('Delete?')) {
+                await db.collection('paymentMethods').doc(id).delete();
+                showNotification('Deleted!');
+                loadPayments();
+            }
+        }
+        
+        async function togglePaymentMethod(id, newStatus) {
+            await db.collection('paymentMethods').doc(id).update({ active: newStatus });
+            showNotification(`Payment ${newStatus ? 'enabled' : 'disabled'}`);
+            loadPayments();
+        }
+        
+        async function loadNotifications() {
+            let html = `<h1 class="section-title">📢 Send Notification</h1>
+                <div class="form-card">
+                    <textarea id="broadcastMsg" rows="3" style="width:100%; padding:10px;"></textarea>
+                    <button class="btn-primary" onclick="sendBroadcast()" style="margin-top:10px;">Send to All Users</button>
+                </div>
+                <h3>History</h3>
+                <div class="data-table"><table><thead><tr><th>Message</th><th>Time</th></tr></thead><tbody>`;
+            
+            const notifSnap = await db.collection('notifications').orderBy('timestamp', 'desc').limit(20).get();
+            notifSnap.forEach(doc => {
+                const n = doc.data();
+                html += `<tr><td>${n.message}</td><td>${new Date(n.timestamp).toLocaleString()}</td></tr>`;
+            });
+            html += `</tbody></table></div>`;
+            document.getElementById('adminContent').innerHTML = html;
+        }
+        
+        async function sendBroadcast() {
+            const msg = document.getElementById('broadcastMsg').value;
+            if(!msg) { showNotification('Enter message!', true); return; }
+            await db.collection('notifications').add({
+                message: msg, timestamp: new Date().toISOString()
+            });
+            showNotification('✅ Broadcast sent to all users!');
+            document.getElementById('broadcastMsg').value = '';
+            loadNotifications();
+        }
+        
+        async function loadSettings() {
+            const settingsDoc = await db.collection('settings').doc('config').get();
+            const settingsData = settingsDoc.exists ? settingsDoc.data() : { coinRate: 2, minDeposit: 100, minWithdraw: 50 };
+            
+            document.getElementById('adminContent').innerHTML = `
+                <h1 class="section-title">⚙️ System Settings</h1>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <h3>💰 Coin Rate</h3>
+                        <input type="number" id="coinRateSet" value="${settingsData.coinRate}" step="0.5" style="width:100%; padding:10px;">
+                        <button class="btn-primary" onclick="updateCoinRate()" style="margin-top:10px;">Update</button>
+                        <p>1 Coin = ₹${settingsData.coinRate}</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>💰 Min Deposit</h3>
+                        <input type="number" id="minDepSet" value="${settingsData.minDeposit}" style="width:100%; padding:10px;">
+                        <button class="btn-primary" onclick="updateMinDeposit()">Update</button>
+                        <p>Min: ₹${settingsData.minDeposit}</p>
+                    </div>
+                    <div class="stat-card">
+                        <h3>💸 Min Withdraw</h3>
+                        <input type="number" id="minWithSet" value="${settingsData.minWithdraw}" style="width:100%; padding:10px;">
+                        <button class="btn-primary" onclick="updateMinWithdraw()">Update</button>
+                        <p>Min: ${settingsData.minWithdraw} coins</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        async function updateCoinRate() {
+            const rate = parseFloat(document.getElementById('coinRateSet').value);
+            await db.collection('settings').doc('config').set({ coinRate: rate, minDeposit: 100, minWithdraw: 50 }, { merge: true });
+            showNotification(`Rate updated to ₹${rate}`);
+            loadSettings();
+        }
+        
+        async function updateMinDeposit() {
+            const min = parseInt(document.getElementById('minDepSet').value);
+            await db.collection('settings').doc('config').set({ coinRate: 2, minDeposit: min, minWithdraw: 50 }, { merge: true });
+            showNotification(`Min deposit updated to ₹${min}`);
+            loadSettings();
+        }
+        
+        async function updateMinWithdraw() {
+            const min = parseInt(document.getElementById('minWithSet').value);
+            await db.collection('settings').doc('config').set({ coinRate: 2, minDeposit: 100, minWithdraw: min }, { merge: true });
+            showNotification(`Min withdraw updated to ${min} coins`);
+            loadSettings();
+        }
+        
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+        
+        // Initialize default data
+        async function initDefaultData() {
+            const settingsDoc = await db.collection('settings').doc('config').get();
+            if(!settingsDoc.exists) {
+                await db.collection('settings').doc('config').set({ coinRate: 2, minDeposit: 100, minWithdraw: 50 });
+            }
+            
+            const paymentsCheck = await db.collection('paymentMethods').get();
+            if(paymentsCheck.empty) {
+                await db.collection('paymentMethods').add({
+                    name: "Google Pay", upiId: "asbattle@okhdfcbank",
+                    holderName: "AS BATTLE ZONE", minDeposit: 100, active: true,
+                    createdAt: new Date().toISOString()
+                });
+                await db.collection('paymentMethods').add({
+                    name: "PhonePe", upiId: "asbattle@ybl",
+                    holderName: "AS BATTLE ZONE", minDeposit: 100, active: true,
+                    createdAt: new Date().toISOString()
+                });
+            }
+            
+            const tournamentsCheck = await db.collection('tournaments').get();
+            if(tournamentsCheck.empty) {
+                await db.collection('tournaments').add({
+                    name: "Battle Royale Championship", entryFee: 50, prizePool: 500,
+                    roomId: "123456789", roomCode: "BATTLE123",
+                    description: "Win big prizes!", status: "active",
+                    createdAt: new Date().toISOString()
+                });
+            }
+        }
+        
+        initDefaultData();
+    </script>
+</body>
+</html>
